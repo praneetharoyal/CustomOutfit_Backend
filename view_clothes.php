@@ -6,7 +6,6 @@ $sql = "SELECT * FROM clothes ORDER BY id DESC";
 $result = $conn->query($sql);
 
 $clothes = [];
-
 while ($row = $result->fetch_assoc()) {
     $clothes[] = $row;
 }

@@ -1,5 +1,4 @@
 <?php
-session_start(); // 🔥 Start session for login
 header("Content-Type: application/json");
 include "db.php";
 
@@ -39,15 +38,8 @@ if ($password !== $user['password']) {
     exit();
 }
 
-/* -------------------------------------
-   🔥 Save user details into SESSION
--------------------------------------- */
-$_SESSION['user_id']   = $user['id'];
-$_SESSION['username']  = $user['username'];
-$_SESSION['email']     = $user['email'];
-$_SESSION['phone']     = $user['phone'];
-$_SESSION['role']      = $user['user_type'];  // important for admin
-$_SESSION['logged_in'] = true;
+// Session assignments removed as standard PHP sessions are not used by the mobile app.
+// The app maintains its own session in SharedPreferences using the returned JSON data.
 
 // Success response
 echo json_encode([

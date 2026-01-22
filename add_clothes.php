@@ -1,56 +1,66 @@
 <?php
-session_start();
 header("Content-Type: application/json");
-require "db.php";
+require_once "db.php";
 
-// Only admin can add clothes
-if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
-    echo json_encode(["status" => "error", "message" => "Access denied. Only admin can add clothes."]);
-    exit();
+// ---------- ADMIN CHECK ----------
+session_start();
+// if (!isset($_SESSION['role']) || $_SESSION['role'] !== "admin") {
+//     echo json_encode(["status" => "error", "message" => "Access denied"]);
+//     exit;
+// }
+
+// ---------- ASSIGN VARIABLES ----------
+$cloth_name      = $_POST['cloth_name'] ?? "";
+$cloth_color     = $_POST['cloth_color'] ?? "";
+$available_sizes = $_POST['available_sizes'] ?? "";
+$price           = $_POST['price'] ?? "";
+$description     = $_POST['description'] ?? "";
+
+// ---------- VALIDATE IMAGE ----------
+if (!isset($_FILES['cloth_image']) || $_FILES['cloth_image']['error'] != 0) {
+    echo json_encode(["status" => "error", "message" => "Cloth image is required"]);
+    exit;
 }
 
-// Collect fields
-$cloth_name      = trim($_POST['cloth_name'] ?? '');
-$cloth_color     = trim($_POST['cloth_color'] ?? '');
-$cloth_material  = trim($_POST['cloth_material'] ?? '');
-$price           = trim($_POST['price'] ?? '');
-$size            = trim($_POST['size'] ?? '');
-$cloth_category  = trim($_POST['cloth_category'] ?? '');
+// ---------- IMAGE UPLOAD ----------
+$target_dir = "uploads/clothes/";
+if (!is_dir($target_dir)) mkdir($target_dir, 0777, true);
 
-// Validation for empty fields
-if ($cloth_name === "" || $cloth_color === "" || $cloth_material === "" ||
-    $price === "" || $size === "" || $cloth_category === "") {
+$filename = time() . "_" . basename($_FILES["cloth_image"]["name"]);
+$target_file = $target_dir . $filename;
 
-    echo json_encode(["status" => "error", "message" => "All fields are required"]);
-    exit();
+if (!move_uploaded_file($_FILES["cloth_image"]["tmp_name"], $target_file)) {
+    echo json_encode(["status" => "error", "message" => "Image upload failed"]);
+    exit;
 }
 
-// Image validation
-if (!isset($_FILES['cloth_image']) || $_FILES['cloth_image']['error'] !== 0) {
-    echo json_encode(["status" => "error", "message" => "Please upload a cloth image"]);
-    exit();
-}
+// ---------- CREATE TABLE IF NOT EXISTS ----------
+$conn->query("CREATE TABLE IF NOT EXISTS clothes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    cloth_name VARCHAR(100) NOT NULL,
+    cloth_color VARCHAR(100),
+    available_sizes VARCHAR(100),
+    price DECIMAL(10,2) NOT NULL,
+    description TEXT,
+    cloth_image VARCHAR(255),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+)");
 
-// Save image
-$imageName = time() . "_" . basename($_FILES["cloth_image"]["name"]);
-$targetPath = "uploads/" . $imageName;
-
-if (!move_uploaded_file($_FILES["cloth_image"]["tmp_name"], $targetPath)) {
-    echo json_encode(["status" => "error", "message" => "Failed to upload image"]);
-    exit();
-}
-
-// Insert into DB
-$sql = "INSERT INTO clothes 
-        (cloth_name, cloth_color, cloth_material, price, size, cloth_category, cloth_image)
-        VALUES (?, ?, ?, ?, ?, ?, ?)";
-
+// ---------- INSERT INTO DATABASE ----------
+$sql = "INSERT INTO clothes (cloth_name, cloth_color, available_sizes, price, description, cloth_image) VALUES (?, ?, ?, ?, ?, ?)";
 $stmt = $conn->prepare($sql);
-$stmt->bind_param("sssssss", $cloth_name, $cloth_color, $cloth_material, $price, $size, $cloth_category, $imageName);
+$stmt->bind_param("ssssss", $cloth_name, $cloth_color, $available_sizes, $price, $description, $filename);
 
 if ($stmt->execute()) {
-    echo json_encode(["status" => "success", "message" => "Cloth added successfully"]);
+    echo json_encode([
+        "status" => "success",
+        "message" => "Cloth added successfully",
+        "id" => $stmt->insert_id
+    ]);
 } else {
-    echo json_encode(["status" => "error", "message" => $conn->error]);
+    echo json_encode(["status" => "error", "message" => "Database insert failed: " . $conn->error]);
 }
+
+$stmt->close();
+$conn->close();
 ?>

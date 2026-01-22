@@ -16,16 +16,15 @@ if (!$data || !is_array($data)) {
 }
 
 // Extract values
-$user_id    = $data['user_id']    ?? '';
 $booking_id = $data['booking_id'] ?? '';
 $status     = $data['status']     ?? '';
+$table_type = $data['type']       ?? 'booking'; // 'booking' or 'custom' (default booking for fallback)
 
 // ----------- VALIDATE INPUT -----------
-if (empty($user_id) || empty($booking_id) || empty($status)) {
+if (empty($booking_id) || empty($status)) {
     echo json_encode([
         "status" => "error",
-        "message" => "user_id, booking_id and status are required",
-        "received" => $data
+        "message" => "booking_id and status are required"
     ]);
     exit;
 }
@@ -40,40 +39,25 @@ if (!in_array($status, $allowed_status)) {
     exit;
 }
 
-// ----------- CHECK IF BOOKING EXISTS -----------
-$check = $conn->prepare("
-    SELECT id FROM book_clothes 
-    WHERE id = ? AND user_id = ?
-");
-$check->bind_param("ii", $booking_id, $user_id);
-$check->execute();
-$check->store_result();
-
-if ($check->num_rows === 0) {
-    echo json_encode([
-        "status" => "error",
-        "message" => "Booking not found for this user"
-    ]);
-    $check->close();
-    exit;
-}
-$check->close();
+$tableName = ($table_type == 'custom' || $table_type == 'Custom') ? 'user_custom_designs' : 'bookings';
 
 // ----------- UPDATE STATUS -----------
-$update = $conn->prepare("
-    UPDATE book_clothes 
-    SET status = ? 
-    WHERE id = ? AND user_id = ?
-");
-$update->bind_param("sii", $status, $booking_id, $user_id);
+$sql = "UPDATE $tableName SET status = ? WHERE id = ?";
+$update = $conn->prepare($sql);
+$update->bind_param("si", $status, $booking_id);
 
 if ($update->execute()) {
-    echo json_encode([
-        "status" => "success",
-        "message" => "Booking status updated successfully",
-        "booking_id" => $booking_id,
-        "new_status" => $status
-    ]);
+    if ($update->affected_rows > 0) {
+        echo json_encode([
+            "status" => "success",
+            "message" => "Status updated successfully"
+        ]);
+    } else {
+         echo json_encode([
+            "status" => "error",
+            "message" => "Order not found or status already same"
+        ]);
+    }
 } else {
     echo json_encode([
         "status" => "error",

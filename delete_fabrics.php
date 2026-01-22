@@ -3,14 +3,13 @@ header("Content-Type: application/json");
 require_once "db.php";
 
 // ---------- ADMIN CHECK ----------
+/*
 session_start();
 if (!isset($_SESSION['role']) || $_SESSION['role'] !== "admin") {
-    echo json_encode([
-        "status" => "error",
-        "message" => "Access denied (Admin only)"
-    ]);
+    echo json_encode(["status" => "error", "message" => "Access denied (Admin only)"]);
     exit;
 }
+*/
 
 // ---------- GET FABRIC ID ----------
 $id = $_POST['id'] ?? '';

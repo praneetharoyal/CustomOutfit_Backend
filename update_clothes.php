@@ -1,77 +1,62 @@
 <?php
-session_start();
 header("Content-Type: application/json");
-require "db.php";
-
-// Admin check
-if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
-    echo json_encode(["status" => "error", "message" => "Access denied"]);
-    exit();
-}
+require_once "db.php";
 
 $id = $_POST['id'] ?? '';
-
-if ($id === "") {
-    echo json_encode(["status" => "error", "message" => "Cloth ID is required"]);
-    exit();
+if (empty($id)) {
+    echo json_encode(["status" => "error", "message" => "ID is required"]);
+    exit;
 }
 
-// 1️⃣ Fetch existing cloth
-$sql = "SELECT * FROM clothes WHERE id = ?";
-$stmt = $conn->prepare($sql);
-$stmt->bind_param("i", $id);
-$stmt->execute();
-$result = $stmt->get_result();
+$cloth_name      = $_POST['cloth_name'] ?? null;
+$cloth_color     = $_POST['cloth_color'] ?? null;
+$available_sizes = $_POST['available_sizes'] ?? null;
+$price           = $_POST['price'] ?? null;
+$description     = $_POST['description'] ?? null;
 
-if ($result->num_rows == 0) {
-    echo json_encode(["status" => "error", "message" => "Cloth not found"]);
-    exit();
-}
-
-$cloth = $result->fetch_assoc();
-
-// 2️⃣ Take new values if provided, else use old values
-$cloth_name     = $_POST['cloth_name']     ?? $cloth['cloth_name'];
-$cloth_color    = $_POST['cloth_color']    ?? $cloth['cloth_color'];
-$cloth_material = $_POST['cloth_material'] ?? $cloth['cloth_material'];
-$price          = $_POST['price']          ?? $cloth['price'];
-$size           = $_POST['size']           ?? $cloth['size'];
-$cloth_category = $_POST['cloth_category'] ?? $cloth['cloth_category'];
-
-// 3️⃣ Handle image update (optional)
-$imageName = $cloth['cloth_image']; // default old image
-
+$filename = null;
 if (isset($_FILES['cloth_image']) && $_FILES['cloth_image']['error'] == 0) {
-    $imageName = time() . "_" . basename($_FILES['cloth_image']['name']);
-    $target = "uploads/" . $imageName;
+    $target_dir = "uploads/clothes/";
+    if (!is_dir($target_dir)) mkdir($target_dir, 0777, true);
 
-    if (!move_uploaded_file($_FILES['cloth_image']['tmp_name'], $target)) {
+    $filename = time() . "_" . basename($_FILES["cloth_image"]["name"]);
+    $target_file = $target_dir . $filename;
+
+    if (!move_uploaded_file($_FILES["cloth_image"]["tmp_name"], $target_file)) {
         echo json_encode(["status" => "error", "message" => "Image upload failed"]);
-        exit();
+        exit;
     }
 }
 
-// 4️⃣ Update database
-$update_sql = "UPDATE clothes SET 
-    cloth_name = ?, cloth_color = ?, cloth_material = ?, price = ?, 
-    size = ?, cloth_category = ?, cloth_image = ?
-    WHERE id = ?";
+$fields = [];
+$params = [];
+$types = "";
 
-$update = $conn->prepare($update_sql);
-$update->bind_param("sssssssi", 
-    $cloth_name, 
-    $cloth_color, 
-    $cloth_material, 
-    $price, 
-    $size, 
-    $cloth_category,
-    $imageName,
-    $id
-);
+if ($cloth_name !== null) { $fields[] = "cloth_name = ?"; $params[] = $cloth_name; $types .= "s"; }
+if ($cloth_color !== null) { $fields[] = "cloth_color = ?"; $params[] = $cloth_color; $types .= "s"; }
+if ($available_sizes !== null) { $fields[] = "available_sizes = ?"; $params[] = $available_sizes; $types .= "s"; }
+if ($price !== null) { $fields[] = "price = ?"; $params[] = $price; $types .= "s"; }
+if ($description !== null) { $fields[] = "description = ?"; $params[] = $description; $types .= "s"; }
+if ($filename !== null) { $fields[] = "cloth_image = ?"; $params[] = $filename; $types .= "s"; }
 
-if ($update->execute()) {
+if (empty($fields)) {
+    echo json_encode(["status" => "error", "message" => "No fields to update"]);
+    exit;
+}
+
+$sql = "UPDATE clothes SET " . implode(", ", $fields) . " WHERE id = ?";
+$params[] = $id;
+$types .= "i";
+
+$stmt = $conn->prepare($sql);
+$stmt->bind_param($types, ...$params);
+
+if ($stmt->execute()) {
     echo json_encode(["status" => "success", "message" => "Cloth updated successfully"]);
 } else {
-    echo json_encode(["status" => "error", "message" => $conn->error]);
+    echo json_encode(["status" => "error", "message" => "Database update failed: " . $conn->error]);
 }
+
+$stmt->close();
+$conn->close();
 ?>
